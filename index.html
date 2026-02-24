@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Connect 4 Arena</title>
+<style>
+body{
+  margin:0;
+  font-family:Arial;
+  background:linear-gradient(135deg,#1e3c72,#2a5298);
+  color:white;
+  text-align:center;
+}
+button{
+  padding:10px 20px;
+  margin:5px;
+  border:none;
+  border-radius:8px;
+  cursor:pointer;
+  font-weight:bold;
+}
+.screen{display:none;padding:20px;}
+.active{display:block;}
+
+.board{
+  display:grid;
+  grid-template-columns:repeat(7,70px);
+  grid-template-rows:repeat(6,70px);
+  gap:6px;
+  justify-content:center;
+  margin:20px auto;
+}
+.cell{
+  width:70px;height:70px;
+  background:#ffffff30;
+  border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;
+}
+.piece{width:60px;height:60px;border-radius:50%;}
+.red{background:#ff4d4d;}
+.yellow{background:#ffd633;}
+.neon-red{background:#ff0066;box-shadow:0 0 20px #ff0066;}
+.neon-yellow{background:#ffff00;box-shadow:0 0 20px #ffff00;}
+.legendary{background:gold;box-shadow:0 0 25px gold;}
+
+.card{
+  background:#ffffff20;
+  padding:15px;
+  border-radius:10px;
+  margin:10px auto;
+  width:250px;
+}
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<div id="home" class="screen active">
+<h1>CONNECT 4 ARENA</h1>
+<button onclick="showScreen('gameMode')">PLAY</button>
+<button onclick="showScreen('collectibles')">COLLECTIBLES</button>
+<button onclick="showScreen('daily')">DAILY MINIGAME</button>
+<button onclick="showScreen('leaderboard')">LEADERBOARD</button>
+<button onclick="showScreen('settings')">SETTINGS</button>
+<h3>Total XP: <span id="xpDisplay">0</span></h3>
+</div>
+
+<!-- MODE SELECT -->
+<div id="gameMode" class="screen">
+<h2>Select Mode</h2>
+<button onclick="startGame(false)">Multiplayer</button>
+<button onclick="startGame(true)">Player vs AI</button>
+<button onclick="showScreen('home')">Back</button>
+</div>
+
+<!-- GAME -->
+<div id="game" class="screen">
+<h2 id="turnText"></h2>
+<div id="board" class="board"></div>
+<button onclick="resetGame()">Restart</button>
+<button onclick="showScreen('home')">Home</button>
+</div>
+
+<!-- COLLECTIBLES -->
+<div id="collectibles" class="screen">
+<h2>Collectible Skins</h2>
+<div id="skinsContainer"></div>
+<button onclick="showScreen('home')">Back</button>
+</div>
+
+<!-- DAILY -->
+<div id="daily" class="screen">
+<h2>Daily Reflex Challenge</h2>
+<p>Click the moving button 10 times!</p>
+<div id="dailyArea" style="height:200px;position:relative;"></div>
+<p>Score: <span id="dailyScore">0</span></p>
+<button onclick="showScreen('home')">Back</button>
+</div>
+
+<!-- LEADERBOARD -->
+<div id="leaderboard" class="screen">
+<h2>Leaderboard</h2>
+<div id="leaderboardList"></div>
+<button onclick="showScreen('home')">Back</button>
+</div>
+
+<!-- SETTINGS -->
+<div id="settings" class="screen">
+<h2>Settings</h2>
+<p>Reset XP</p>
+<button onclick="resetXP()">Reset</button>
+<button onclick="showScreen('home')">Back</button>
+</div>
+
+<script>
+let ROWS=6,COLS=7;
+let board=[];
+let currentPlayer=1;
+let vsAI=false;
+let xp=parseInt(localStorage.getItem("xp"))||0;
+let equippedSkin=localStorage.getItem("skin")||"red";
+
+const skins={
+  red:{name:"Classic",class1:"red",class2:"yellow",cost:0},
+  neon:{name:"Neon",class1:"neon-red",class2:"neon-yellow",cost:50},
+  legendary:{name:"Legendary Gold",class1:"legendary",class2:"legendary",cost:150}
+};
+
+updateXP();
+
+function showScreen(id){
+  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  updateXP();
+  renderSkins();
+  renderLeaderboard();
+}
+
+function updateXP(){
+  document.getElementById("xpDisplay").innerText=xp;
+  localStorage.setItem("xp",xp);
+}
+
+function startGame(ai){
+  vsAI=ai;
+  board=Array(ROWS).fill().map(()=>Array(COLS).fill(0));
+  currentPlayer=1;
+  document.getElementById("board").innerHTML="";
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      let cell=document.createElement("div");
+      cell.className="cell";
+      cell.dataset.col=c;
+      cell.onclick=()=>dropPiece(c);
+      document.getElementById("board").appendChild(cell);
+    }
+  }
+  updateTurn();
+  showScreen("game");
+}
+
+function dropPiece(col){
+  for(let r=ROWS-1;r>=0;r--){
+    if(board[r][col]==0){
+      board[r][col]=currentPlayer;
+      renderBoard();
+      if(checkWin(r,col)){
+        xp+=20;
+        updateXP();
+        alert("Player "+currentPlayer+" Wins! +20 XP");
+        saveScore();
+        showScreen("home");
+        return;
+      }
+      currentPlayer=currentPlayer==1?2:1;
+      updateTurn();
+      if(vsAI && currentPlayer==2){
+        setTimeout(aiMove,500);
+      }
+      break;
+    }
+  }
+}
+
+function renderBoard(){
+  let cells=document.querySelectorAll(".cell");
+  cells.forEach((cell,i)=>{
+    let r=Math.floor(i/COLS);
+    let c=i%COLS;
+    cell.innerHTML="";
+    if(board[r][c]!=0){
+      let piece=document.createElement("div");
+      piece.className="piece "+skins[equippedSkin]["class"+board[r][c]];
+      cell.appendChild(piece);
+    }
+  });
+}
+
+function updateTurn(){
+  document.getElementById("turnText").innerText="Player "+currentPlayer+"'s Turn";
+}
+
+function checkWin(r,c){
+  function count(dr,dc){
+    let total=0;
+    let row=r,col=c;
+    while(row>=0&&row<ROWS&&col>=0&&col<COLS&&board[row][col]==currentPlayer){
+      total++; row+=dr; col+=dc;
+    }
+    return total;
+  }
+  return (
+    count(0,1)+count(0,-1)>4||
+    count(1,0)>3||
+    count(1,1)+count(-1,-1)>4||
+    count(1,-1)+count(-1,1)>4
+  );
+}
+
+function aiMove(){
+  for(let c=0;c<COLS;c++){
+    for(let r=ROWS-1;r>=0;r--){
+      if(board[r][c]==0){
+        board[r][c]=2;
+        renderBoard();
+        if(checkWin(r,c)){
+          xp+=10;
+          updateXP();
+          alert("AI Wins! +10 XP");
+          showScreen("home");
+          return;
+        }
+        currentPlayer=1;
+        updateTurn();
+        return;
+      }
+    }
+  }
+}
+
+function renderSkins(){
+  let container=document.getElementById("skinsContainer");
+  container.innerHTML="";
+  for(let key in skins){
+    let skin=skins[key];
+    let div=document.createElement("div");
+    div.className="card";
+    div.innerHTML="<h3>"+skin.name+"</h3><p>Cost: "+skin.cost+" XP</p>";
+    let btn=document.createElement("button");
+    if(xp>=skin.cost){
+      btn.innerText="Equip";
+      btn.onclick=()=>{equippedSkin=key;localStorage.setItem("skin",key);};
+    }else{
+      btn.innerText="Locked";
+      btn.disabled=true;
+    }
+    div.appendChild(btn);
+    container.appendChild(div);
+  }
+}
+
+function saveScore(){
+  let scores=JSON.parse(localStorage.getItem("scores"))||[];
+  scores.push({score:xp,date:new Date().toLocaleDateString()});
+  localStorage.setItem("scores",JSON.stringify(scores));
+}
+
+function renderLeaderboard(){
+  let list=document.getElementById("leaderboardList");
+  let scores=JSON.parse(localStorage.getItem("scores"))||[];
+  list.innerHTML="";
+  scores.sort((a,b)=>b.score-a.score);
+  scores.slice(0,5).forEach(s=>{
+    let div=document.createElement("div");
+    div.className="card";
+    div.innerText="XP: "+s.score+" ("+s.date+")";
+    list.appendChild(div);
+  });
+}
+
+function resetXP(){
+  xp=0;
+  localStorage.clear();
+  updateXP();
+}
+
+function resetGame(){startGame(vsAI);}
+
+// DAILY MINIGAME
+let dailyScore=0;
+let button;
+function startDaily(){
+  dailyScore=0;
+}
+function spawnButton(){
+  button=document.createElement("button");
+  button.innerText="CLICK!";
+  button.style.position="absolute";
+  button.style.left=Math.random()*200+"px";
+  button.style.top=Math.random()*150+"px";
+  button.onclick=()=>{
+    dailyScore++;
+    document.getElementById("dailyScore").innerText=dailyScore;
+    button.remove();
+    if(dailyScore>=10){
+      xp+=dailyScore;
+      updateXP();
+      alert("Daily Complete! +"+dailyScore+" XP");
+      showScreen("home");
+    }else{
+      spawnButton();
+    }
+  };
+  document.getElementById("dailyArea").innerHTML="";
+  document.getElementById("dailyArea").appendChild(button);
+}
+spawnButton();
+</script>
+</body>
+</html>
